@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import {
   useCallback,
   useEffect,
@@ -85,6 +86,20 @@ function App() {
   const [currentSection, setCurrentSection] =
     useState<SidebarSection>("general");
   const showHistory = useCallback(() => setCurrentSection("history"), []);
+  // Personal build: tray "Edit Custom Words..." jumps to the word list.
+  useEffect(() => {
+    const unlisten = listen("open-custom-words", () => {
+      setCurrentSection("advanced");
+      setTimeout(() => {
+        const input = document.getElementById("custom-words-input");
+        input?.scrollIntoView({ block: "center" });
+        input?.focus();
+      }, 150);
+    });
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, []);
   const { settings, updateSetting } = useSettings();
   const direction = getLanguageDirection(i18n.language);
   const refreshAudioDevices = useSettingsStore(

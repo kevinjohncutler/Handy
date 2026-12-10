@@ -66,6 +66,7 @@ export const CustomWords: React.FC<CustomWordsProps> = React.memo(
         >
           <div className="flex items-center gap-2">
             <Input
+              id="custom-words-input"
               type="text"
               className="max-w-40"
               value={newWord}

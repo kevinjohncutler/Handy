@@ -291,6 +291,10 @@ fn initialize_core_logic(app_handle: &AppHandle) {
             "settings" => {
                 show_main_window(app);
             }
+            "edit_custom_words" => {
+                show_main_window(app);
+                let _ = app.emit("open-custom-words", ());
+            }
             "secure_input_warning" => {
                 // Full explanation lives in the settings-window banner
                 show_main_window(app);

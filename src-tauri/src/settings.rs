@@ -1473,7 +1473,9 @@ pub fn update_checks_forced_disabled() -> bool {
     use std::sync::OnceLock;
     static IS_UPDATER_DISABLED: OnceLock<bool> = OnceLock::new();
     *IS_UPDATER_DISABLED
-        .get_or_init(|| utils::env_flag_enabled("HANDY_DISABLE_UPDATER") || !self_update_possible())
+        // Personal build: never self-update; the upstream updater would replace
+        // this build with the stock app.
+        .get_or_init(|| true)
 }
 
 /// Effective updater state: the user's stored preference, overridden to `false`

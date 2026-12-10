@@ -354,7 +354,11 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
     let badge = secure_input || notice.is_some();
     let tm = app.state::<Arc<TranscriptionManager>>();
     let model_loaded = tm.is_model_loaded();
-    let models_locked = tm.job_active();
+    // Personal build: the menu must not change during a dictation. Every
+    // set_menu call risks the macOS NSStatusItem bug (tauri#12060) that left
+    // the menu unable to open after a few days. The model switcher already
+    // refuses safely while a job holds the model.
+    let models_locked = false;
 
     let mut downloaded_models: Vec<(String, String)> = app
         .state::<Arc<ModelManager>>()
@@ -367,9 +371,7 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
     // The busy menu has no language submenu, so skip the detector lookup (a
     // disk probe) on the dictation path. Going idle rebuilds it fresh.
     let model_manager = app.state::<Arc<ModelManager>>();
-    let language = if icon_state.is_busy() {
-        None
-    } else {
+    let language = {
         model_manager
             .get_model_info(&settings.selected_model)
             .and_then(|model| {
@@ -384,7 +386,7 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
     TrayDesired {
         icon_path: get_icon_path(theme, icon_state, badge),
         menu: MenuInputs {
-            busy: icon_state.is_busy(),
+            busy: false,
             models_locked,
             secure_input,
             notice: notice.map(|notice| notice.code),
@@ -618,7 +620,7 @@ fn version_label() -> String {
     if cfg!(debug_assertions) {
         format!("Handy v{} (Dev)", env!("CARGO_PKG_VERSION"))
     } else {
-        format!("Handy v{}", env!("CARGO_PKG_VERSION"))
+        format!("Handy v{} (Personal)", env!("CARGO_PKG_VERSION"))
     }
 }
 
@@ -675,6 +677,13 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
         true,
         settings_accelerator,
     )?;
+    let edit_custom_words_i = MenuItem::with_id(
+        app,
+        "edit_custom_words",
+        "Edit Custom Words\u{2026}",
+        true,
+        None::<&str>,
+    )?;
     let check_updates_i = MenuItem::with_id(
         app,
         "check_updates",
@@ -704,6 +713,7 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
                 &copy_last_transcript_i,
                 &separator()?,
                 &settings_i,
+                &edit_custom_words_i,
                 &check_updates_i,
                 &separator()?,
                 &quit_i,
@@ -746,6 +756,7 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
                 &unload_model_i,
                 &separator()?,
                 &settings_i,
+                &edit_custom_words_i,
                 &check_updates_i,
                 &separator()?,
                 &quit_i,
