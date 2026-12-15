@@ -836,6 +836,57 @@ pub fn set_tray_visibility(app: &AppHandle, visible: bool) {
         error!("Failed to set tray visibility: {}", e);
     } else {
         info!("Tray visibility set to: {}", visible);
+        #[cfg(target_os = "macos")]
+        if visible {
+            use_native_status_item_click(&tray);
+        }
+    }
+}
+
+/// Personal build: hand clicks on the menu bar icon back to AppKit.
+///
+/// tray-icon lays its own `TaoTrayTarget` view over the status item button and
+/// opens the menu from its `mouseDown:` with `performClick`. On a multi-display
+/// setup that path fails whenever the icon is clicked in a menu bar on a
+/// display other than the one the status item currently lives on: the button
+/// highlights and no menu appears (reproduced 2026-12-14 on the upper of two
+/// stacked displays; the main display worked). With the overlay removed the
+/// click goes to the real `NSStatusBarButton`, and the `NSStatusItem.menu`
+/// that tray-icon also sets is opened by AppKit itself, on whichever display
+/// was clicked. Handy uses no tray click events on macOS, so nothing is lost.
+/// tray-icon recreates the overlay whenever the tray is shown again, so this
+/// runs after every `set_visible(true)`.
+#[cfg(target_os = "macos")]
+pub fn use_native_status_item_click(tray: &TrayIcon) {
+    let result = tray.with_inner_tray_icon(|inner| {
+        let Some(mtm) = objc2::MainThreadMarker::new() else {
+            return Err("not on the main thread");
+        };
+        let Some(item) = inner.ns_status_item() else {
+            return Err("no status item");
+        };
+        #[allow(unused_unsafe)]
+        let Some(button) = (unsafe { item.button(mtm) }) else {
+            return Err("status item has no button");
+        };
+        let mut removed = 0usize;
+        #[allow(unused_unsafe)]
+        let subviews = unsafe { button.subviews() };
+        for view in subviews.iter() {
+            if view.class().name() == c"TaoTrayTarget" {
+                #[allow(unused_unsafe)]
+                unsafe {
+                    view.removeFromSuperview()
+                };
+                removed += 1;
+            }
+        }
+        Ok(removed)
+    });
+    match result {
+        Ok(Ok(n)) => info!("Tray: native status item click enabled (removed {n} overlay view(s))"),
+        Ok(Err(why)) => warn!("Tray: could not enable native click: {why}"),
+        Err(e) => warn!("Tray: could not reach the native tray icon: {e}"),
     }
 }
 
@@ -857,6 +908,8 @@ pub fn recreate_tray_icon(app: &AppHandle) {
     info!("Recreating tray icon on relaunch");
     if let Err(e) = tray.set_visible(false).and_then(|_| tray.set_visible(true)) {
         error!("Failed to recreate tray icon: {}", e);
+    } else {
+        use_native_status_item_click(&tray);
     }
 }
 

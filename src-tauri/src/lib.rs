@@ -368,6 +368,8 @@ fn initialize_core_logic(app_handle: &AppHandle) {
         })
         .build(app_handle)
         .unwrap();
+    #[cfg(target_os = "macos")]
+    tray::use_native_status_item_click(&tray);
     app_handle.manage(tray);
 
     // Initialize tray menu with idle state
