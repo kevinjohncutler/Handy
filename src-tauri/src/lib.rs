@@ -1056,6 +1056,7 @@ pub fn run(cli_args: CliArgs) {
                     let _ = main_window.set_size(size);
                     let _ = main_window.center();
                 }
+                utils::follow_active_space(&main_window);
             }
 
             // Disable WebView2 browser accelerators (F5, F6, Ctrl+F, F12, ...).

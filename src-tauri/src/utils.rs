@@ -38,6 +38,30 @@ pub fn measure_title_bar(window: &tauri::WebviewWindow) -> f64 {
     (ns_window.frame().size.height - ns_window.contentLayoutRect().size.height).max(0.0)
 }
 
+/// Personal build: open the main window on whatever Space is current instead of
+/// pulling the user to the Space it was last on.
+///
+/// While the window is open Handy is a Regular app, and macOS's default
+/// "switch to a Space with open windows for the application" then fires when a
+/// tray click activates Handy from another Space (notably a full-screen one).
+/// The Space change dismisses the status item menu before it draws, so the icon
+/// highlights and nothing drops down. `MoveToActiveSpace` removes that switch.
+/// Call on the main thread.
+#[cfg(target_os = "macos")]
+pub fn follow_active_space(window: &tauri::WebviewWindow) {
+    use objc2_app_kit::NSWindowCollectionBehavior as B;
+    let Ok(ptr) = window.ns_window() else {
+        return;
+    };
+    // SAFETY: `ns_window` is the live NSWindow behind `window`, and this runs
+    // on the main thread.
+    let ns_window = unsafe { &*(ptr as *const objc2_app_kit::NSWindow) };
+    let current = ns_window.collectionBehavior();
+    let wanted = (current - B::CanJoinAllSpaces) | B::MoveToActiveSpace;
+    ns_window.setCollectionBehavior(wanted);
+    log::info!("Main window follows the active Space ({:?})", wanted);
+}
+
 #[cfg(any(test, all(target_os = "windows", target_arch = "x86_64")))]
 const IMAGE_FILE_MACHINE_ARM64: u16 = 0xaa64;
 
