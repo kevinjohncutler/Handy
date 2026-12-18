@@ -85,6 +85,32 @@ pub struct ShortcutBinding {
     pub description: String,
     pub default_binding: String,
     pub current_binding: String,
+    /// Additional shortcuts that trigger the same action as `current_binding`.
+    #[serde(default)]
+    pub extra_bindings: Vec<String>,
+}
+
+impl ShortcutBinding {
+    /// Every hotkey string for this binding: the primary first, then extras.
+    pub fn all_hotkeys(&self) -> Vec<String> {
+        let mut all = vec![self.current_binding.clone()];
+        for extra in &self.extra_bindings {
+            if !all.contains(extra) {
+                all.push(extra.clone());
+            }
+        }
+        all
+    }
+
+    /// A copy of this binding that holds only `hotkey`, for backends that
+    /// register one hotkey at a time.
+    pub fn single(&self, hotkey: &str) -> ShortcutBinding {
+        ShortcutBinding {
+            current_binding: hotkey.to_string(),
+            extra_bindings: Vec::new(),
+            ..self.clone()
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Type)]
@@ -975,6 +1001,7 @@ pub fn get_default_settings() -> AppSettings {
             description: "Converts your speech into text.".to_string(),
             default_binding: default_shortcut.to_string(),
             current_binding: default_shortcut.to_string(),
+            extra_bindings: Vec::new(),
         },
     );
     #[cfg(target_os = "windows")]
@@ -995,6 +1022,7 @@ pub fn get_default_settings() -> AppSettings {
                 .to_string(),
             default_binding: default_post_process_shortcut.to_string(),
             current_binding: default_post_process_shortcut.to_string(),
+            extra_bindings: Vec::new(),
         },
     );
     bindings.insert(
@@ -1005,6 +1033,7 @@ pub fn get_default_settings() -> AppSettings {
             description: "Cancels the current recording.".to_string(),
             default_binding: "escape".to_string(),
             current_binding: "escape".to_string(),
+            extra_bindings: Vec::new(),
         },
     );
 
@@ -1521,6 +1550,36 @@ pub fn get_recording_retention_period(app: &AppHandle) -> RecordingRetentionPeri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortcut_binding_without_extras_still_loads() {
+        let b: ShortcutBinding = serde_json::from_value(serde_json::json!({
+            "id": "transcribe", "name": "Transcribe", "description": "",
+            "default_binding": "option+space", "current_binding": "fn+f19"
+        }))
+        .unwrap();
+        assert!(b.extra_bindings.is_empty());
+        assert_eq!(b.all_hotkeys(), vec!["fn+f19".to_string()]);
+    }
+
+    #[test]
+    fn all_hotkeys_lists_primary_first_without_duplicates() {
+        let mut b = get_default_settings().bindings["transcribe"].clone();
+        b.current_binding = "fn+f19".into();
+        b.extra_bindings = vec![
+            "option+space".into(),
+            "fn+f19".into(),
+            "option+space".into(),
+        ];
+        assert_eq!(
+            b.all_hotkeys(),
+            vec!["fn+f19".to_string(), "option+space".to_string()]
+        );
+        let single = b.single("option+space");
+        assert_eq!(single.current_binding, "option+space");
+        assert!(single.extra_bindings.is_empty());
+        assert_eq!(single.id, "transcribe");
+    }
 
     #[test]
     fn stored_binding_returns_the_requested_binding() {

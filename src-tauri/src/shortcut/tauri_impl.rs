@@ -73,8 +73,37 @@ pub fn validate_shortcut(raw: &str) -> Result<(), String> {
         .map_err(|e| format!("Failed to parse shortcut '{}': {}", raw, e))
 }
 
-/// Register a shortcut using Tauri's global-shortcut plugin
+/// Register every shortcut of a binding (the primary plus any extras).
+/// Each is registered independently; failures are reported together.
 pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
+    let errors: Vec<String> = binding
+        .all_hotkeys()
+        .iter()
+        .filter_map(|hotkey| register_single(app, binding.single(hotkey)).err())
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
+/// Unregister every shortcut of a binding.
+pub fn unregister_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
+    let errors: Vec<String> = binding
+        .all_hotkeys()
+        .iter()
+        .filter_map(|hotkey| unregister_single(app, binding.single(hotkey)).err())
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
+/// Register one shortcut using Tauri's global-shortcut plugin
+fn register_single(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
     // Validate for Tauri requirements
     if let Err(e) = validate_shortcut(&binding.current_binding) {
         warn!(
@@ -139,8 +168,8 @@ pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<()
     Ok(())
 }
 
-/// Unregister a shortcut from Tauri's global-shortcut plugin
-pub fn unregister_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
+/// Unregister one shortcut from Tauri's global-shortcut plugin
+fn unregister_single(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
     let shortcut = match binding.current_binding.parse::<Shortcut>() {
         Ok(s) => s,
         Err(e) => {

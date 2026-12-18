@@ -235,14 +235,19 @@ pub fn change_binding(
         return Err(e);
     }
 
-    // Create an updated binding
+    // Create an updated binding; the new primary is dropped from the extras
+    // so the same hotkey is never registered twice
     let mut updated_binding = binding_to_modify.clone();
+    updated_binding
+        .extra_bindings
+        .retain(|extra| extra != &binding);
     updated_binding.current_binding = binding;
 
     // Register the new binding
     if let Err(e) = register_shortcut(&app, updated_binding.clone()) {
         let error_msg = format!("Failed to register shortcut: {}", e);
         error!("change_binding error: {}", error_msg);
+        let _ = unregister_shortcut(&app, updated_binding.clone());
         restore_registration(&app, &binding_to_modify);
         return Ok(BindingResponse {
             success: false,
@@ -259,6 +264,78 @@ pub fn change_binding(
     crate::secure_input::reconcile_fallback(&app);
 
     // Return the updated binding
+    Ok(BindingResponse {
+        success: true,
+        binding: Some(updated_binding),
+        error: None,
+    })
+}
+
+/// Replace a binding's additional shortcuts (the ones that trigger the same
+/// action as its primary shortcut). Pass an empty list to remove them all.
+#[tauri::command]
+#[specta::specta]
+pub fn change_extra_bindings(
+    app: AppHandle,
+    id: String,
+    bindings: Vec<String>,
+) -> Result<BindingResponse, String> {
+    let mut settings = settings::get_settings(&app);
+    let current = settings::get_stored_binding(&settings, &id)?;
+
+    // Normalize: trim, drop empties, the primary, and duplicates
+    let mut extras: Vec<String> = Vec::new();
+    for raw in bindings {
+        let extra = raw.trim().to_string();
+        if extra.is_empty() || extra == current.current_binding || extras.contains(&extra) {
+            continue;
+        }
+        validate_shortcut_for_implementation(&extra, settings.keyboard_implementation)?;
+        // Refuse a hotkey another action already uses
+        for (other_id, other) in &settings.bindings {
+            if other_id != &id && other.all_hotkeys().contains(&extra) {
+                return Err(format!(
+                    "Shortcut '{}' is already used by '{}'",
+                    extra, other.name
+                ));
+            }
+        }
+        extras.push(extra);
+    }
+
+    let mut updated_binding = current.clone();
+    updated_binding.extra_bindings = extras;
+
+    // The cancel binding is registered dynamically while recording; only
+    // store it (an in-flight registration keeps its old hotkeys until stop)
+    if id != "cancel" {
+        let active = !(id == "transcribe_with_post_process" && !settings.post_process_enabled);
+        if active {
+            if let Err(e) = unregister_shortcut(&app, current.clone()) {
+                debug!("change_extra_bindings: unregister '{}': {}", id, e);
+            }
+            if let Err(e) = register_shortcut(&app, updated_binding.clone()) {
+                let error_msg = format!("Failed to register shortcut: {}", e);
+                error!("change_extra_bindings error: {}", error_msg);
+                let _ = unregister_shortcut(&app, updated_binding.clone());
+                restore_registration(&app, &current);
+                return Ok(BindingResponse {
+                    success: false,
+                    binding: None,
+                    error: Some(error_msg),
+                });
+            }
+        }
+    }
+
+    info!(
+        "Binding '{}' extra shortcuts: {:?}",
+        id, updated_binding.extra_bindings
+    );
+    settings.bindings.insert(id, updated_binding.clone());
+    settings::write_settings(&app, settings);
+    crate::secure_input::reconcile_fallback(&app);
+
     Ok(BindingResponse {
         success: true,
         binding: Some(updated_binding),
@@ -532,6 +609,26 @@ fn register_all_shortcuts_for_implementation(
                 .bindings
                 .insert(id.clone(), binding.clone());
             reset_bindings.push(id.clone());
+        }
+
+        // Drop extra shortcuts the target implementation cannot register
+        let before = binding.extra_bindings.len();
+        binding
+            .extra_bindings
+            .retain(|extra| validate_shortcut_for_implementation(extra, implementation).is_ok());
+        if binding.extra_bindings.len() != before {
+            info!(
+                "Dropped {} extra shortcut(s) of '{}' that {:?} cannot register",
+                before - binding.extra_bindings.len(),
+                id,
+                implementation
+            );
+            current_settings
+                .bindings
+                .insert(id.clone(), binding.clone());
+            if !reset_bindings.contains(id) {
+                reset_bindings.push(id.clone());
+            }
         }
 
         // Register with the appropriate implementation

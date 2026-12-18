@@ -39,6 +39,7 @@ interface SettingsStore {
   refreshAudioDevices: () => Promise<void>;
   refreshOutputDevices: () => Promise<void>;
   updateBinding: (id: string, binding: string) => Promise<void>;
+  updateExtraBindings: (id: string, bindings: string[]) => Promise<void>;
   resetBinding: (id: string) => Promise<void>;
   getSetting: <K extends keyof Settings>(key: K) => Settings[K] | undefined;
   isUpdatingKey: (key: string) => boolean;
@@ -435,6 +436,27 @@ export const useSettingsStore = create<SettingsStore>()(
         // Re-throw to let the caller know it failed
         throw error;
       } finally {
+        setUpdating(updateKey, false);
+      }
+    },
+
+    // Replace a binding's additional shortcuts
+    updateExtraBindings: async (id, bindings) => {
+      const { setUpdating, refreshSettings } = get();
+      const updateKey = `binding_${id}`;
+
+      setUpdating(updateKey, true);
+
+      try {
+        const result = await commands.changeExtraBindings(id, bindings);
+        if (result.status === "error") {
+          throw new Error(result.error);
+        }
+        if (!result.data.success) {
+          throw new Error(result.data.error || "Failed to update shortcuts");
+        }
+      } finally {
+        await refreshSettings();
         setUpdating(updateKey, false);
       }
     },

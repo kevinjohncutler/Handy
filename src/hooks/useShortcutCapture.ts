@@ -30,9 +30,16 @@ export const useShortcutCapture = (
   osType: OSType,
   {
     onDone,
+    onCommit,
     inert = false,
     escapeCancels = false,
-  }: { onDone?: () => void; inert?: boolean; escapeCancels?: boolean } = {},
+  }: {
+    onDone?: () => void;
+    /** Saves the recorded shortcut instead of replacing the binding's primary one. */
+    onCommit?: (binding: string) => Promise<void>;
+    inert?: boolean;
+    escapeCancels?: boolean;
+  } = {},
 ) => {
   const { t } = useTranslation();
   const { getSetting, updateBinding } = useSettings();
@@ -42,6 +49,8 @@ export const useShortcutCapture = (
   const [partial, setPartial] = useState("");
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
+  const onCommitRef = useRef(onCommit);
+  onCommitRef.current = onCommit;
 
   // What the capture holds in the backend, released on end or unmount.
   const held = useRef<"handyKeys" | "bindings" | null>(null);
@@ -70,7 +79,10 @@ export const useShortcutCapture = (
   const commit = useCallback(
     async (binding: string) => {
       try {
-        if (!inert) await updateBinding(bindingId, binding);
+        if (!inert) {
+          if (onCommitRef.current) await onCommitRef.current(binding);
+          else await updateBinding(bindingId, binding);
+        }
       } catch (error) {
         console.error("Failed to change binding:", error);
         notify({

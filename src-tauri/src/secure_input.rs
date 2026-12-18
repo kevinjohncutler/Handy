@@ -484,11 +484,22 @@ mod imp {
                     continue;
                 }
 
-                match plan_fallback_binding(id, binding) {
+                match plan_fallback_binding(id, &binding.single(&binding.current_binding)) {
                     ShadowPlan::Immune => immune += 1,
                     ShadowPlan::Uncovered => next.uncovered.push(id.clone()),
                     ShadowPlan::Shadow { shadow, degraded } => {
                         wanted.push((id.clone(), shadow, degraded))
+                    }
+                }
+                // Extra shortcuts get a shadow too when Carbon can express
+                // them; they do not change the binding's reported coverage.
+                for extra in &binding.extra_bindings {
+                    if let ShadowPlan::Shadow { shadow, degraded } =
+                        plan_fallback_binding(id, &binding.single(extra))
+                    {
+                        if !wanted.iter().any(|(_, w, _)| same_shadow(w, &shadow)) {
+                            wanted.push((id.clone(), shadow, degraded));
+                        }
                     }
                 }
             }
