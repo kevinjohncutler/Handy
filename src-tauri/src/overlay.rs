@@ -523,6 +523,21 @@ pub fn create_recording_overlay(app_handle: &AppHandle) {
     }
 }
 
+/// Creates the overlay window if the overlay is enabled and the window does not
+/// exist yet. With the overlay off it is never created, which saves a webview
+/// (and its web content process) that would otherwise sit hidden all session.
+/// Call this at startup and when the overlay is switched on; creating it at
+/// show time instead would race the page load and drop the first show event.
+pub fn ensure_recording_overlay(app_handle: &AppHandle) {
+    if settings::get_settings(app_handle).overlay_style == OverlayStyle::None {
+        return;
+    }
+    if app_handle.get_webview_window("recording_overlay").is_some() {
+        return;
+    }
+    create_recording_overlay(app_handle);
+}
+
 fn show_overlay_state(app_handle: &AppHandle, state: &str) {
     // Whether the overlay shows at all is governed by overlay_style; position
     // only chooses Top vs Bottom placement. Checked here (off the main thread)

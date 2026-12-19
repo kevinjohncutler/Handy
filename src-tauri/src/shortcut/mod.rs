@@ -774,6 +774,10 @@ pub fn change_overlay_style_setting(app: AppHandle, style: String) -> Result<(),
     // resumes) emitting on the next audio callback.
     crate::overlay::update_overlay_enabled_cache(parsed != OverlayStyle::None);
 
+    // The overlay window is only created while the overlay is enabled.
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || crate::overlay::ensure_recording_overlay(&handle));
+
     // Reposition in case the window needs to re-center for the new style.
     crate::utils::update_overlay_position(&app);
 
