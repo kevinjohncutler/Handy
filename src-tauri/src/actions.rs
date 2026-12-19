@@ -183,6 +183,21 @@ fn non_blank_post_processed_text(text: String) -> Option<String> {
     }
 }
 
+/// A recording file name that is not taken yet. Names carry milliseconds, and
+/// a numeric suffix if needed, so two takes that end close together never
+/// share a file (with whole seconds they did, and deleting the older history
+/// entry then deleted the newer take's audio).
+fn unique_recording_name(dir: &std::path::Path) -> String {
+    let millis = chrono::Utc::now().timestamp_millis();
+    let mut name = format!("handy-{}.wav", millis);
+    let mut n = 1;
+    while dir.join(&name).exists() {
+        name = format!("handy-{}-{}.wav", millis, n);
+        n += 1;
+    }
+    name
+}
+
 async fn complete_unless_cancelled<F, C>(operation: F, is_cancelled: C) -> Option<F::Output>
 where
     F: Future,
@@ -774,7 +789,7 @@ impl ShortcutAction for TranscribeAction {
                 } else {
                     // Save WAV concurrently with transcription
                     let sample_count = samples.len();
-                    let file_name = format!("handy-{}.wav", chrono::Utc::now().timestamp());
+                    let file_name = unique_recording_name(hm.recordings_dir());
                     let wav_path = hm.recordings_dir().join(&file_name);
                     let wav_path_for_verify = wav_path.clone();
                     let samples_for_wav = samples.clone();
@@ -1303,5 +1318,17 @@ mod tests {
         assert!(!should_use_streaming_overlay(OverlayStyle::Live, false));
         assert!(!should_use_streaming_overlay(OverlayStyle::Minimal, true));
         assert!(!should_use_streaming_overlay(OverlayStyle::None, true));
+    }
+
+    #[test]
+    fn recording_names_never_reuse_an_existing_file() {
+        let dir = std::env::temp_dir().join(format!("handy-names-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = super::unique_recording_name(&dir);
+        std::fs::write(dir.join(&first), b"").unwrap();
+        let second = super::unique_recording_name(&dir);
+        assert_ne!(first, second);
+        assert!(second.starts_with("handy-") && second.ends_with(".wav"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
