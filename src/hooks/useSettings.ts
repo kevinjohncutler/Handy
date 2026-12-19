@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useSettingsStore } from "../stores/settingsStore";
 import type {
   AppSettings as Settings,
@@ -54,7 +55,35 @@ interface UseSettingsReturn {
 }
 
 export const useSettings = (): UseSettingsReturn => {
-  const store = useSettingsStore();
+  // Subscribe only to what this hook returns, so changes to other store
+  // fields (custom sounds, default settings) don't re-render every consumer.
+  const store = useSettingsStore(
+    useShallow((s) => ({
+      settings: s.settings,
+      isLoading: s.isLoading,
+      isUpdating: s.isUpdating,
+      isUpdatingKey: s.isUpdatingKey,
+      audioDevices: s.audioDevices,
+      outputDevices: s.outputDevices,
+      postProcessModelOptions: s.postProcessModelOptions,
+      updateChecksLocked: s.updateChecksLocked,
+      initialize: s.initialize,
+      updateSetting: s.updateSetting,
+      resetSetting: s.resetSetting,
+      refreshSettings: s.refreshSettings,
+      refreshAudioDevices: s.refreshAudioDevices,
+      refreshOutputDevices: s.refreshOutputDevices,
+      updateBinding: s.updateBinding,
+      resetBinding: s.resetBinding,
+      getSetting: s.getSetting,
+      setPostProcessProvider: s.setPostProcessProvider,
+      updatePostProcessBaseUrl: s.updatePostProcessBaseUrl,
+      updatePostProcessApiFormat: s.updatePostProcessApiFormat,
+      updatePostProcessApiKey: s.updatePostProcessApiKey,
+      updatePostProcessModel: s.updatePostProcessModel,
+      fetchPostProcessModels: s.fetchPostProcessModels,
+    })),
+  );
 
   // Initialize on first mount
   useEffect(() => {
