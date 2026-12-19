@@ -42,6 +42,13 @@ use crate::settings::{self, get_settings, ShortcutBinding};
 
 use super::handler::handle_shortcut_event;
 
+/// How long the manager thread waits for a hotkey event before checking for
+/// register/unregister commands. Hotkey events are handled the moment they
+/// arrive; this only bounds command latency, and keeps the idle thread to
+/// 20 wakeups a second (it used to poll every 10 ms, adding up to 10 ms to
+/// every key press and release).
+const COMMAND_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
+
 /// Commands that can be sent to the hotkey manager thread
 enum ManagerCommand {
     Register {
@@ -119,27 +126,35 @@ impl HandyKeysState {
         let mut binding_to_hotkey: HashMap<String, HotkeyId> = HashMap::new();
         let mut hotkey_to_binding: HashMap<HotkeyId, (String, String)> = HashMap::new(); // (binding_id, hotkey_string)
 
-        loop {
-            // Check for hotkey events (non-blocking)
-            while let Some(event) = manager.try_recv() {
-                if let Some((binding_id, hotkey_string)) = hotkey_to_binding.get(&event.id) {
-                    debug!(
-                        "handy-keys event: binding={}, hotkey={}, state={:?}",
-                        binding_id, hotkey_string, event.state
-                    );
-                    let is_pressed = event.state == HotkeyState::Pressed;
-                    handle_shortcut_event(&app, binding_id, hotkey_string, is_pressed);
+        'outer: loop {
+            // Wait for the next hotkey event. Events wake the thread at once;
+            // the timeout only bounds how long a command can wait.
+            match manager.recv_timeout(COMMAND_CHECK_INTERVAL) {
+                Ok(Some(event)) => {
+                    if let Some((binding_id, hotkey_string)) = hotkey_to_binding.get(&event.id) {
+                        debug!(
+                            "handy-keys event: binding={}, hotkey={}, state={:?}",
+                            binding_id, hotkey_string, event.state
+                        );
+                        let is_pressed = event.state == HotkeyState::Pressed;
+                        handle_shortcut_event(&app, binding_id, hotkey_string, is_pressed);
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    error!("handy-keys event loop stopped: {}", e);
+                    break;
                 }
             }
 
-            // Check for commands (non-blocking with timeout)
-            match cmd_rx.recv_timeout(std::time::Duration::from_millis(10)) {
-                Ok(cmd) => match cmd {
-                    ManagerCommand::Register {
+            // Handle every pending command without blocking
+            loop {
+                match cmd_rx.try_recv() {
+                    Ok(ManagerCommand::Register {
                         binding_id,
                         hotkey_string,
                         response,
-                    } => {
+                    }) => {
                         let result = Self::do_register(
                             &manager,
                             &mut binding_to_hotkey,
@@ -149,10 +164,10 @@ impl HandyKeysState {
                         );
                         let _ = response.send(result);
                     }
-                    ManagerCommand::Unregister {
+                    Ok(ManagerCommand::Unregister {
                         binding_id,
                         response,
-                    } => {
+                    }) => {
                         let result = Self::do_unregister(
                             &manager,
                             &mut binding_to_hotkey,
@@ -161,17 +176,15 @@ impl HandyKeysState {
                         );
                         let _ = response.send(result);
                     }
-                    ManagerCommand::Shutdown => {
+                    Ok(ManagerCommand::Shutdown) => {
                         info!("handy-keys manager thread shutting down");
-                        break;
+                        break 'outer;
                     }
-                },
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    // No command, continue
-                }
-                Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    info!("Command channel disconnected, shutting down");
-                    break;
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        info!("Command channel disconnected, shutting down");
+                        break 'outer;
+                    }
                 }
             }
         }
