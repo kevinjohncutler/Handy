@@ -74,6 +74,7 @@ export const useSettings = (): UseSettingsReturn => {
       refreshAudioDevices: s.refreshAudioDevices,
       refreshOutputDevices: s.refreshOutputDevices,
       updateBinding: s.updateBinding,
+      updateExtraBindings: s.updateExtraBindings,
       resetBinding: s.resetBinding,
       getSetting: s.getSetting,
       setPostProcessProvider: s.setPostProcessProvider,
