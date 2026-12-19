@@ -120,10 +120,17 @@ fn show_main_window(app: &AppHandle) {
         if let Err(e) = main_window.set_focus() {
             log::error!("Failed to focus webview window: {}", e);
         }
+        // Personal build: with the tray on, stay a menu bar (Accessory) app
+        // while the window is open. As a Regular app, clicking the status item
+        // activated Handy, macOS switched to the Space holding this window, and
+        // the switch dismissed the menu before it opened. Only promote when the
+        // tray is off, since the Dock is then the only way back to the app.
         #[cfg(target_os = "macos")]
         {
-            if let Err(e) = app.set_activation_policy(tauri::ActivationPolicy::Regular) {
-                log::error!("Failed to set activation policy to Regular: {}", e);
+            if !tray::tray_enabled_for(app) {
+                if let Err(e) = app.set_activation_policy(tauri::ActivationPolicy::Regular) {
+                    log::error!("Failed to set activation policy to Regular: {}", e);
+                }
             }
         }
         return;
