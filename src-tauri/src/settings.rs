@@ -1119,6 +1119,17 @@ impl Default for AppSettings {
 pub const LANGUAGE_DETECTION_WINDOW_SECS: std::ops::RangeInclusive<u32> = 2..=30;
 
 impl AppSettings {
+    /// Whether binding `id` is registered as a global shortcut for the whole
+    /// session. Cancel is registered only while recording, and the
+    /// post-processing shortcut only while post-processing is enabled.
+    pub fn registers_binding_globally(&self, id: &str) -> bool {
+        match id {
+            "cancel" => false,
+            "transcribe_with_post_process" => self.post_process_enabled,
+            _ => true,
+        }
+    }
+
     /// Samples (16 kHz) of speech the language detector hears.
     pub fn language_detection_window_samples(&self) -> usize {
         let (min, max) = LANGUAGE_DETECTION_WINDOW_SECS.into_inner();
@@ -1620,6 +1631,17 @@ mod tests {
         assert_eq!(single.current_binding, "option+space");
         assert!(single.extra_bindings.is_empty());
         assert_eq!(single.id, "transcribe");
+    }
+
+    #[test]
+    fn global_registration_rule() {
+        let mut s = get_default_settings();
+        assert!(s.registers_binding_globally("transcribe"));
+        assert!(!s.registers_binding_globally("cancel"));
+        s.post_process_enabled = false;
+        assert!(!s.registers_binding_globally("transcribe_with_post_process"));
+        s.post_process_enabled = true;
+        assert!(s.registers_binding_globally("transcribe_with_post_process"));
     }
 
     #[test]
