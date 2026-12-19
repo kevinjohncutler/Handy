@@ -1,5 +1,5 @@
 use crate::utils;
-use log::{debug, warn};
+use log::{debug, info, warn};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
@@ -1220,7 +1220,90 @@ pub fn update_settings<T>(app: &AppHandle, change: impl FnOnce(&mut AppSettings)
     result
 }
 
+/// Where the user's own defaults live: `$HANDY_DEFAULTS_FILE` if set, else
+/// `$XDG_CONFIG_HOME/handy/defaults.json` (`~/.config/handy/defaults.json`),
+/// or `%APPDATA%\handy\defaults.json` on Windows. The path does not depend on
+/// the app's identifier, so every Handy build on the machine reads the same file.
+pub fn user_defaults_path() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    if let Some(path) = std::env::var_os("HANDY_DEFAULTS_FILE").filter(|p| !p.is_empty()) {
+        return Some(PathBuf::from(path));
+    }
+    let config_dir = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|p| !p.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+    };
+    config_dir.map(|dir| dir.join("handy").join("defaults.json"))
+}
+
+/// The user's defaults file as a JSON object, or `None` if there is none or it
+/// can't be used (a broken file is logged and ignored, never fatal).
+fn read_user_defaults() -> Option<serde_json::Map<String, serde_json::Value>> {
+    let path = user_defaults_path()?;
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => {
+            warn!("Ignoring user defaults {}: {e}", path.display());
+            return None;
+        }
+    };
+    match serde_json::from_str::<serde_json::Value>(&text) {
+        Ok(serde_json::Value::Object(map)) => Some(map),
+        Ok(_) => {
+            warn!(
+                "Ignoring user defaults {}: not a JSON object",
+                path.display()
+            );
+            None
+        }
+        Err(e) => {
+            warn!("Ignoring user defaults {}: {e}", path.display());
+            None
+        }
+    }
+}
+
+/// Fills every top-level key of `stored` that is missing with the user's
+/// default for it. Keys already present are never touched, so a value chosen
+/// in the app always wins over the file. Returns the keys it filled.
+fn fill_missing_from_user_defaults(
+    stored: &mut serde_json::Value,
+    defaults: &serde_json::Map<String, serde_json::Value>,
+) -> Vec<String> {
+    let Some(map) = stored.as_object_mut() else {
+        return Vec::new();
+    };
+    let mut filled = Vec::new();
+    for (key, value) in defaults {
+        if !map.contains_key(key) {
+            map.insert(key.clone(), value.clone());
+            filled.push(key.clone());
+        }
+    }
+    filled
+}
+
+/// Parses a stored settings object, salvaging valid fields if it doesn't parse
+/// as a whole. Returns the settings and whether salvage was needed.
+fn parse_settings(value: &serde_json::Value) -> (AppSettings, bool) {
+    match serde_json::from_value::<AppSettings>(value.clone()) {
+        Ok(settings) => (settings, false),
+        Err(e) => {
+            warn!("Failed to parse stored settings ({e}); salvaging valid fields");
+            (salvage_settings(value), true)
+        }
+    }
+}
+
 /// Reads settings from the store, salvaging, migrating and persisting as needed.
+/// Settings the store doesn't have yet (a fresh install, or a setting added in
+/// a newer version) come from the user's defaults file when it has them, and
+/// from the built-in defaults otherwise.
 fn load_settings(app: &AppHandle) -> AppSettings {
     let store = app
         .store(crate::portable::store_path(SETTINGS_STORE_PATH))
@@ -1228,15 +1311,15 @@ fn load_settings(app: &AppHandle) -> AppSettings {
 
     // Settings reads also persist one-time migrations. Migration helpers are
     // idempotent, so this converges after the first read of an older store.
-    let mut settings = if let Some(settings_value) = store.get("settings") {
-        let (mut settings, mut updated) =
-            match serde_json::from_value::<AppSettings>(settings_value.clone()) {
-                Ok(settings) => (settings, false),
-                Err(e) => {
-                    warn!("Failed to parse stored settings ({e}); salvaging valid fields");
-                    (salvage_settings(&settings_value), true)
-                }
-            };
+    let user_defaults = read_user_defaults().unwrap_or_default();
+
+    let mut settings = if let Some(mut settings_value) = store.get("settings") {
+        let filled = fill_missing_from_user_defaults(&mut settings_value, &user_defaults);
+        if !filled.is_empty() {
+            info!("Applied user defaults for: {}", filled.join(", "));
+        }
+        let (mut settings, salvaged) = parse_settings(&settings_value);
+        let mut updated = salvaged || !filled.is_empty();
 
         if apply_settings_migrations(&mut settings, &settings_value) {
             updated = true;
@@ -1257,9 +1340,21 @@ fn load_settings(app: &AppHandle) -> AppSettings {
 
         settings
     } else {
-        let default_settings = get_default_settings();
-        store.set("settings", serde_json::to_value(&default_settings).unwrap());
-        default_settings
+        let mut settings_value = serde_json::Value::Object(user_defaults);
+        fill_missing_from_user_defaults(
+            &mut settings_value,
+            serde_json::to_value(get_default_settings())
+                .expect("default settings serialize to a JSON object")
+                .as_object()
+                .expect("default settings are a JSON object"),
+        );
+        let (mut settings, _) = parse_settings(&settings_value);
+        // A defaults file may list only some bindings; keep the rest.
+        for (key, value) in get_default_settings().bindings {
+            settings.bindings.entry(key).or_insert(value);
+        }
+        store.set("settings", serde_json::to_value(&settings).unwrap());
+        settings
     };
 
     if ensure_post_process_defaults(&mut settings) {
@@ -1918,6 +2013,58 @@ mod tests {
             salvaged.bindings["transcribe"].current_binding,
             defaults.bindings["transcribe"].current_binding
         );
+    }
+
+    #[test]
+    fn user_defaults_fill_only_missing_keys() {
+        let mut stored = serde_json::json!({ "tray_icon_style": "hand", "debug_mode": true });
+        let defaults =
+            serde_json::json!({ "tray_icon_style": "ear", "always_on_microphone": true });
+        let filled = fill_missing_from_user_defaults(&mut stored, defaults.as_object().unwrap());
+        assert_eq!(filled, vec!["always_on_microphone".to_string()]);
+        assert_eq!(
+            stored["tray_icon_style"], "hand",
+            "a stored choice must win"
+        );
+        assert_eq!(stored["always_on_microphone"], true);
+        assert_eq!(stored["debug_mode"], true);
+    }
+
+    #[test]
+    fn user_defaults_shape_a_fresh_install() {
+        // Fresh install: the user's defaults first, built-in ones for the rest,
+        // as load_settings does.
+        let mut value =
+            serde_json::json!({ "tray_icon_style": "ear", "always_on_microphone": true });
+        fill_missing_from_user_defaults(
+            &mut value,
+            serde_json::to_value(get_default_settings())
+                .unwrap()
+                .as_object()
+                .unwrap(),
+        );
+        let (settings, salvaged) = parse_settings(&value);
+        assert!(!salvaged);
+        assert_eq!(settings.tray_icon_style, TrayIconStyle::Ear);
+        assert!(settings.always_on_microphone);
+        assert_eq!(settings.sound_theme, default_sound_theme());
+    }
+
+    #[test]
+    fn an_invalid_user_default_falls_back_to_the_built_in_one() {
+        let mut value =
+            serde_json::json!({ "tray_icon_style": "foot", "always_on_microphone": true });
+        fill_missing_from_user_defaults(
+            &mut value,
+            serde_json::to_value(get_default_settings())
+                .unwrap()
+                .as_object()
+                .unwrap(),
+        );
+        let (settings, salvaged) = parse_settings(&value);
+        assert!(salvaged);
+        assert_eq!(settings.tray_icon_style, default_tray_icon_style());
+        assert!(settings.always_on_microphone, "valid entries survive");
     }
 
     #[test]

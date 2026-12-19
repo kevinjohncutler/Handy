@@ -124,6 +124,19 @@ This runs Handy with no window and no tray icon; control it with your shortcut o
 > /Applications/Handy.app/Contents/MacOS/Handy --toggle-transcription
 > ```
 
+### Your own defaults file
+
+Handy reads `~/.config/handy/defaults.json` (or `$XDG_CONFIG_HOME/handy/defaults.json`; `%APPDATA%\handy\defaults.json` on Windows; or any path in `HANDY_DEFAULTS_FILE`). Its keys use the same names as the settings store, and each one is used only for a setting Handy has not saved yet: on a fresh install, or when a new version adds the setting. Anything you change in the app still wins. A broken file is logged and ignored.
+
+```json
+{
+  "tray_icon_style": "ear",
+  "always_on_microphone": true,
+  "overlay_style": "none",
+  "custom_words": ["Handy"]
+}
+```
+
 ### Transcription hook
 
 Advanced users on macOS and Linux can rewrite text right before Handy pastes it. Put an executable at `hooks/transcription` in Handy's app data folder (`~/Library/Application Support/com.pais.handy/` on macOS, `~/.local/share/com.pais.handy/` on Linux). Handy writes the text to its stdin, after any LLM post-processing, and pastes its stdout. One trailing newline is removed, and empty output pastes nothing. If the hook fails or runs longer than 30 seconds, the original text is pasted.
