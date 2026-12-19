@@ -249,7 +249,12 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     let initial_theme = tray::get_current_theme(app_handle);
 
     // Choose the appropriate initial icon based on theme
-    let initial_icon_path = tray::get_icon_path(initial_theme, tray::TrayIconState::Idle, false);
+    let initial_icon_path = tray::get_icon_path(
+        initial_theme,
+        settings::get_settings(app_handle).tray_icon_style,
+        tray::TrayIconState::Idle,
+        false,
+    );
 
     let mut tray_builder = TrayIconBuilder::with_id("handy")
         .icon(
@@ -719,6 +724,7 @@ pub fn run(cli_args: CliArgs) {
             shortcut::change_spoken_languages_setting,
             shortcut::change_overlay_position_setting,
             shortcut::change_overlay_style_setting,
+            shortcut::change_tray_icon_style_setting,
             shortcut::change_debug_mode_setting,
             shortcut::change_word_correction_threshold_setting,
             shortcut::change_extra_recording_buffer_setting,

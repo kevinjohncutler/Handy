@@ -508,6 +508,14 @@
         "description": "Mostrar el icono de Handy en la bandeja del sistema. Si está desactivado, cerrar la ventana sale de Handy.",
         "descriptionMacos": "Mostrar el icono de Handy en la barra de menús. Si está desactivado, Handy se queda en el Dock."
       },
+      "trayIconStyle": {
+        "label": "Icono de la bandeja",
+        "description": "El dibujo que aparece en la barra de menús o en la bandeja del sistema mientras Handy está inactivo.",
+        "options": {
+          "hand": "Mano",
+          "ear": "Oreja"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Superposición",

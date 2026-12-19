@@ -508,6 +508,14 @@
         "description": "แสดงไอคอน Handy ในถาดระบบ เมื่อปิดไว้ การปิดหน้าต่างจะปิด Handy",
         "descriptionMacos": "แสดงไอคอน Handy ในแถบเมนู เมื่อปิดไว้ Handy จะอยู่ใน Dock"
       },
+      "trayIconStyle": {
+        "label": "ไอคอนถาด",
+        "description": "ภาพที่แสดงในแถบเมนูหรือถาดระบบขณะที่ Handy ไม่ได้ทำงาน",
+        "options": {
+          "hand": "มือ",
+          "ear": "หู"
+        }
+      },
       "overlay": {
         "style": {
           "title": "แถบแสดงสถานะ",

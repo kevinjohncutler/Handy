@@ -508,6 +508,14 @@
         "description": "在系统托盘中显示 Handy 图标。关闭此项后，关闭窗口会退出 Handy。",
         "descriptionMacos": "在菜单栏中显示 Handy 图标。关闭此项后，Handy 会保留在程序坞中。"
       },
+      "trayIconStyle": {
+        "label": "托盘图标",
+        "description": "Handy 空闲时在菜单栏或系统托盘中显示的图案。",
+        "options": {
+          "hand": "手",
+          "ear": "耳朵"
+        }
+      },
       "overlay": {
         "style": {
           "title": "悬浮窗",

@@ -508,6 +508,14 @@
         "description": "システムトレイに Handy のアイコンを表示します。オフの場合、ウィンドウを閉じると Handy は終了します。",
         "descriptionMacos": "メニューバーに Handy のアイコンを表示します。オフの場合、Handy は Dock に残ります。"
       },
+      "trayIconStyle": {
+        "label": "トレイアイコン",
+        "description": "Handy が待機中にメニューバーまたはシステムトレイに表示される絵柄。",
+        "options": {
+          "hand": "手",
+          "ear": "耳"
+        }
+      },
       "overlay": {
         "style": {
           "title": "オーバーレイ",

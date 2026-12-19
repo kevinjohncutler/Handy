@@ -508,6 +508,14 @@
         "description": "Handy-Symbol im Systembereich anzeigen. Wenn es aus ist, wird Handy beim Schließen des Fensters beendet.",
         "descriptionMacos": "Handy-Symbol in der Menüleiste anzeigen. Wenn es aus ist, bleibt Handy im Dock."
       },
+      "trayIconStyle": {
+        "label": "Tray-Symbol",
+        "description": "Das Bild in der Menüleiste oder im Infobereich, während Handy inaktiv ist.",
+        "options": {
+          "hand": "Hand",
+          "ear": "Ohr"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Overlay",

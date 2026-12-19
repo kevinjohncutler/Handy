@@ -508,6 +508,14 @@
         "description": "Vis Handy-ikonet i systembakken. Når det er slået fra, afslutter Handy, når vinduet lukkes.",
         "descriptionMacos": "Vis Handy-ikonet i menulinjen. Når det er slået fra, bliver Handy i Dock."
       },
+      "trayIconStyle": {
+        "label": "Bakkeikon",
+        "description": "Tegningen i menulinjen eller systembakken, når Handy er inaktiv.",
+        "options": {
+          "hand": "Hånd",
+          "ear": "Øre"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Overlay",

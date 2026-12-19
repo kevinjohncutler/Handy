@@ -508,6 +508,14 @@
         "description": "Handy simgesini sistem tepsisinde göster. Kapalıyken pencere kapatılınca Handy kapanır.",
         "descriptionMacos": "Handy simgesini menü çubuğunda göster. Kapalıyken Handy Dock'ta kalır."
       },
+      "trayIconStyle": {
+        "label": "Tepsi Simgesi",
+        "description": "Handy boştayken menü çubuğunda veya sistem tepsisinde gösterilen çizim.",
+        "options": {
+          "hand": "El",
+          "ear": "Kulak"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Ekran Katmanı",

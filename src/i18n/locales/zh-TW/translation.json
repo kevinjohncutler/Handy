@@ -508,6 +508,14 @@
         "description": "在系統匣中顯示 Handy 圖示。關閉此選項後，關閉視窗會結束 Handy。",
         "descriptionMacos": "在選單列中顯示 Handy 圖示。關閉此選項後，Handy 會保留在 Dock 中。"
       },
+      "trayIconStyle": {
+        "label": "系統匣圖示",
+        "description": "Handy 閒置時在選單列或系統匣中顯示的圖案。",
+        "options": {
+          "hand": "手",
+          "ear": "耳朵"
+        }
+      },
       "overlay": {
         "style": {
           "title": "懸浮窗",

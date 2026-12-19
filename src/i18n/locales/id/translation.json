@@ -508,6 +508,14 @@
         "description": "Tampilkan ikon Handy di baki sistem. Jika nonaktif, menutup jendela akan menutup Handy.",
         "descriptionMacos": "Tampilkan ikon Handy di bar menu. Jika nonaktif, Handy tetap ada di Dock."
       },
+      "trayIconStyle": {
+        "label": "Ikon Baki",
+        "description": "Gambar yang ditampilkan di bilah menu atau baki sistem saat Handy tidak aktif.",
+        "options": {
+          "hand": "Tangan",
+          "ear": "Telinga"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Overlay",

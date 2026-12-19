@@ -24,7 +24,7 @@ use crate::settings::APPLE_INTELLIGENCE_DEFAULT_MODEL_ID;
 use crate::settings::{
     self, get_settings, AutoSubmitKey, ChineseScript, ClipboardHandling, KeyboardImplementation,
     LLMPrompt, LanguageDetectionMode, OverlayPosition, OverlayStyle, PasteMethod,
-    ShortcutActivation, ShortcutBinding, SoundTheme, Theme, TypingTool, VadBackend,
+    ShortcutActivation, ShortcutBinding, SoundTheme, Theme, TrayIconStyle, TypingTool, VadBackend,
     APPLE_INTELLIGENCE_PROVIDER_ID,
 };
 use crate::tray;
@@ -750,6 +750,19 @@ pub fn change_theme_setting(app: AppHandle, theme: String) -> Result<(), String>
     // Notify other webviews (the recording overlay) so they re-apply the palette
     // live — they set `data-theme` on their own document and can't see this one.
     let _ = app.emit("theme-changed", parsed);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_tray_icon_style_setting(app: AppHandle, style: String) -> Result<(), String> {
+    let parsed = match style.as_str() {
+        "hand" => TrayIconStyle::Hand,
+        "ear" => TrayIconStyle::Ear,
+        other => return Err(format!("Invalid tray icon style '{other}'")),
+    };
+    settings::update_settings(&app, |settings| settings.tray_icon_style = parsed);
+    tray::refresh_tray_icon(&app);
     Ok(())
 }
 

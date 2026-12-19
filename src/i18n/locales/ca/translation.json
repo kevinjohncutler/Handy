@@ -508,6 +508,14 @@
         "description": "Mostra la icona de Handy a la safata del sistema. Quan està desactivada, tancar la finestra surt de Handy.",
         "descriptionMacos": "Mostra la icona de Handy a la barra de menús. Quan està desactivada, Handy es queda al Dock."
       },
+      "trayIconStyle": {
+        "label": "Icona de la safata",
+        "description": "El dibuix que es mostra a la barra de menús o a la safata del sistema quan Handy està inactiu.",
+        "options": {
+          "hand": "Mà",
+          "ear": "Orella"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Finestra superposada",

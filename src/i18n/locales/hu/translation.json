@@ -508,6 +508,14 @@
         "description": "A Handy ikon megjelenítése a tálcán. Ha ki van kapcsolva, az ablak bezárásakor a Handy kilép.",
         "descriptionMacos": "A Handy ikon megjelenítése a menüsorban. Ha ki van kapcsolva, a Handy a Dockban marad."
       },
+      "trayIconStyle": {
+        "label": "Tálcaikon",
+        "description": "A menüsorban vagy a tálcán látható rajz, amíg a Handy tétlen.",
+        "options": {
+          "hand": "Kéz",
+          "ear": "Fül"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Lebegő jelző",

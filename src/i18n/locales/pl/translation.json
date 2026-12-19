@@ -508,6 +508,14 @@
         "description": "Pokaż ikonę Handy w zasobniku systemowym. Gdy jest wyłączona, zamknięcie okna zamyka Handy.",
         "descriptionMacos": "Pokaż ikonę Handy na pasku menu. Gdy jest wyłączona, Handy pozostaje w Docku."
       },
+      "trayIconStyle": {
+        "label": "Ikona w zasobniku",
+        "description": "Obrazek widoczny na pasku menu lub w zasobniku systemowym, gdy Handy jest bezczynny.",
+        "options": {
+          "hand": "Dłoń",
+          "ear": "Ucho"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Nakładka",

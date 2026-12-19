@@ -508,6 +508,14 @@
         "description": "Hiển thị biểu tượng Handy trong khay hệ thống. Khi tắt, đóng cửa sổ sẽ thoát Handy.",
         "descriptionMacos": "Hiển thị biểu tượng Handy trên thanh menu. Khi tắt, Handy vẫn ở trong Dock."
       },
+      "trayIconStyle": {
+        "label": "Biểu tượng khay",
+        "description": "Hình hiển thị trên thanh menu hoặc khay hệ thống khi Handy đang rảnh.",
+        "options": {
+          "hand": "Bàn tay",
+          "ear": "Tai"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Lớp phủ",

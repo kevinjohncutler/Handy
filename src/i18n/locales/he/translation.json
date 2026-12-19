@@ -508,6 +508,14 @@
         "description": "הצגת הסמל של Handy במגש המערכת. כשהוא כבוי, סגירת החלון סוגרת את Handy.",
         "descriptionMacos": "הצגת הסמל של Handy בשורת התפריטים. כשהוא כבוי, Handy נשאר ב-Dock."
       },
+      "trayIconStyle": {
+        "label": "סמל במגש המערכת",
+        "description": "הציור שמוצג בשורת התפריטים או במגש המערכת כש-Handy אינו פעיל.",
+        "options": {
+          "hand": "יד",
+          "ear": "אוזן"
+        }
+      },
       "overlay": {
         "style": {
           "title": "שכבת-על",

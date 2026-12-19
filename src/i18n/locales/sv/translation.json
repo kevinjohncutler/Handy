@@ -508,6 +508,14 @@
         "description": "Visa Handy-ikonen i systemfältet. När den är av avslutas Handy när fönstret stängs.",
         "descriptionMacos": "Visa Handy-ikonen i menyraden. När den är av stannar Handy i Dock."
       },
+      "trayIconStyle": {
+        "label": "Ikon i systemfältet",
+        "description": "Bilden som visas i menyraden eller systemfältet när Handy är inaktiv.",
+        "options": {
+          "hand": "Hand",
+          "ear": "Öra"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Overlay",

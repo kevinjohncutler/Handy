@@ -336,6 +336,15 @@ impl SoundTheme {
     }
 }
 
+/// Which drawing the menu bar / tray shows while idle. Recording (an ear) and
+/// transcribing (a brain) look the same in both styles.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum TrayIconStyle {
+    Hand,
+    Ear,
+}
+
 /// UI appearance mode. `System` follows the OS `prefers-color-scheme`; `Light`
 /// and `Dark` force one of the two palettes Handy already ships.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
@@ -531,6 +540,8 @@ pub struct AppSettings {
     pub app_language: String,
     #[serde(default = "default_theme")]
     pub theme: Theme,
+    #[serde(default = "default_tray_icon_style")]
+    pub tray_icon_style: TrayIconStyle,
     #[serde(default)]
     pub experimental_enabled: bool,
     #[serde(default)]
@@ -734,6 +745,10 @@ fn default_sound_theme() -> SoundTheme {
 
 fn default_theme() -> Theme {
     Theme::System
+}
+
+fn default_tray_icon_style() -> TrayIconStyle {
+    TrayIconStyle::Hand
 }
 
 fn default_post_process_enabled() -> bool {
@@ -1083,6 +1098,7 @@ pub fn get_default_settings() -> AppSettings {
         append_trailing_space: false,
         app_language: default_app_language(),
         theme: default_theme(),
+        tray_icon_style: default_tray_icon_style(),
         experimental_enabled: false,
         lazy_stream_close: false,
         airpods_mode: false,

@@ -508,6 +508,14 @@
         "description": "Het Handy-pictogram in het systeemvak tonen. Als dit uit staat, wordt Handy afgesloten wanneer je het venster sluit.",
         "descriptionMacos": "Het Handy-pictogram in de menubalk tonen. Als dit uit staat, blijft Handy in het Dock."
       },
+      "trayIconStyle": {
+        "label": "Systeemvakpictogram",
+        "description": "De afbeelding in de menubalk of het systeemvak terwijl Handy inactief is.",
+        "options": {
+          "hand": "Hand",
+          "ear": "Oor"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Overlay",

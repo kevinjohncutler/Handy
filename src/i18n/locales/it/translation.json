@@ -508,6 +508,14 @@
         "description": "Mostra l'icona di Handy nell'area di notifica. Se disattivata, chiudere la finestra chiude Handy.",
         "descriptionMacos": "Mostra l'icona di Handy nella barra dei menu. Se disattivata, Handy resta nel Dock."
       },
+      "trayIconStyle": {
+        "label": "Icona nella barra",
+        "description": "Il disegno mostrato nella barra dei menu o nell'area di notifica quando Handy è inattivo.",
+        "options": {
+          "hand": "Mano",
+          "ear": "Orecchio"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Overlay",

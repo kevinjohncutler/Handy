@@ -508,6 +508,14 @@
         "description": "Zobrazit ikonu Handy v oznamovací oblasti. Když je vypnutá, zavření okna ukončí Handy.",
         "descriptionMacos": "Zobrazit ikonu Handy v řádku nabídek. Když je vypnutá, Handy zůstane v Docku."
       },
+      "trayIconStyle": {
+        "label": "Ikona v oznamovací oblasti",
+        "description": "Obrázek v řádku nabídek nebo v oznamovací oblasti, když je Handy nečinný.",
+        "options": {
+          "hand": "Ruka",
+          "ear": "Ucho"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Překryv",

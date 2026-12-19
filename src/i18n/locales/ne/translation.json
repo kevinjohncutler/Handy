@@ -508,6 +508,14 @@
         "description": "सिस्टम ट्रेमा Handy आइकन देखाउनुहोस्। बन्द हुँदा, विन्डो बन्द गर्दा Handy बन्द हुन्छ।",
         "descriptionMacos": "मेनु बारमा Handy आइकन देखाउनुहोस्। बन्द हुँदा, Handy Dock मा रहन्छ।"
       },
+      "trayIconStyle": {
+        "label": "ट्रे आइकन",
+        "description": "Handy निष्क्रिय हुँदा मेनु बार वा सिस्टम ट्रेमा देखिने चित्र।",
+        "options": {
+          "hand": "हात",
+          "ear": "कान"
+        }
+      },
       "overlay": {
         "style": {
           "title": "ओभरले",

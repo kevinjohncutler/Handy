@@ -24,7 +24,7 @@ use crate::managers::history::{HistoryEntry, HistoryManager};
 use crate::managers::model::{ModelInfo, ModelManager};
 use crate::managers::transcription::TranscriptionManager;
 use crate::notices::{self, NoticeCode};
-use crate::settings;
+use crate::settings::{self, TrayIconStyle};
 use crate::tray_i18n::get_tray_translations;
 use log::{debug, error, info, trace, warn};
 use std::collections::HashMap;
@@ -213,7 +213,22 @@ fn windows_taskbar_theme() -> Option<AppTheme> {
 /// `badge` marks the idle icon while something needs attention (a notice, or
 /// macOS Secure Input). Busy states keep their normal icons. The menu line says
 /// what's wrong, so the badge doesn't vary by level.
-pub fn get_icon_path(theme: AppTheme, state: TrayIconState, badge: bool) -> &'static str {
+pub fn get_icon_path(
+    theme: AppTheme,
+    style: TrayIconStyle,
+    state: TrayIconState,
+    badge: bool,
+) -> &'static str {
+    if style == TrayIconStyle::Ear && state == TrayIconState::Idle {
+        return match (theme, badge) {
+            (AppTheme::Dark, false) => "resources/tray_idle_ear.png",
+            (AppTheme::Dark, true) => "resources/tray_idle_warning_ear.png",
+            (AppTheme::Light, false) => "resources/tray_idle_ear_dark.png",
+            (AppTheme::Light, true) => "resources/tray_idle_warning_ear_dark.png",
+            (AppTheme::Colored, false) => "resources/ear.png",
+            (AppTheme::Colored, true) => "resources/ear_warning.png",
+        };
+    }
     if badge && state == TrayIconState::Idle {
         return match theme {
             AppTheme::Dark => "resources/tray_idle_warning.png",
@@ -384,7 +399,7 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
     };
 
     TrayDesired {
-        icon_path: get_icon_path(theme, icon_state, badge),
+        icon_path: get_icon_path(theme, settings.tray_icon_style, icon_state, badge),
         menu: MenuInputs {
             busy: false,
             models_locked,
@@ -1002,7 +1017,7 @@ mod tests {
     };
     use crate::managers::history::HistoryEntry;
     use crate::managers::model::{ModelInfo, ModelSource};
-    use crate::settings::{get_default_settings, AppSettings};
+    use crate::settings::{get_default_settings, AppSettings, TrayIconStyle};
 
     fn codes(list: &str) -> Vec<String> {
         list.split_whitespace().map(String::from).collect()
@@ -1169,17 +1184,35 @@ mod tests {
     #[test]
     fn the_badge_shows_at_idle_only_and_exists() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        for style in [TrayIconStyle::Hand, TrayIconStyle::Ear] {
+            for theme in [AppTheme::Dark, AppTheme::Light, AppTheme::Colored] {
+                let badged = get_icon_path(theme.clone(), style, TrayIconState::Idle, true);
+                let plain = get_icon_path(theme.clone(), style, TrayIconState::Idle, false);
+                assert_ne!(badged, plain);
+                assert!(root.join(badged).is_file(), "{badged} is missing");
+                assert!(root.join(plain).is_file(), "{plain} is missing");
+                assert_eq!(
+                    get_icon_path(theme.clone(), style, TrayIconState::Recording, true),
+                    get_icon_path(theme, style, TrayIconState::Recording, false)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn icon_style_changes_only_the_idle_drawing() {
         for theme in [AppTheme::Dark, AppTheme::Light, AppTheme::Colored] {
-            let badged = get_icon_path(theme.clone(), TrayIconState::Idle, true);
+            let path = |style, state| get_icon_path(theme.clone(), style, state, false);
             assert_ne!(
-                badged,
-                get_icon_path(theme.clone(), TrayIconState::Idle, false)
+                path(TrayIconStyle::Hand, TrayIconState::Idle),
+                path(TrayIconStyle::Ear, TrayIconState::Idle)
             );
-            assert!(root.join(badged).is_file(), "{badged} is missing");
-            assert_eq!(
-                get_icon_path(theme.clone(), TrayIconState::Recording, true),
-                get_icon_path(theme, TrayIconState::Recording, false)
-            );
+            for state in [TrayIconState::Recording, TrayIconState::Transcribing] {
+                assert_eq!(
+                    path(TrayIconStyle::Hand, state),
+                    path(TrayIconStyle::Ear, state)
+                );
+            }
         }
     }
 

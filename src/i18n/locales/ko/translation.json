@@ -508,6 +508,14 @@
         "description": "시스템 트레이에 Handy 아이콘을 표시합니다. 끄면 창을 닫을 때 Handy가 종료됩니다.",
         "descriptionMacos": "메뉴 막대에 Handy 아이콘을 표시합니다. 끄면 Handy가 Dock에 남아 있습니다."
       },
+      "trayIconStyle": {
+        "label": "트레이 아이콘",
+        "description": "Handy가 대기 중일 때 메뉴 막대나 시스템 트레이에 표시되는 그림입니다.",
+        "options": {
+          "hand": "손",
+          "ear": "귀"
+        }
+      },
       "overlay": {
         "style": {
           "title": "오버레이",

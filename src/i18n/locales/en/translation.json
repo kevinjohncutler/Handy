@@ -508,6 +508,14 @@
         "description": "Display the Handy icon in the system tray. When it's off, closing the window quits Handy.",
         "descriptionMacos": "Display the Handy icon in the menu bar. When it's off, Handy stays in the Dock."
       },
+      "trayIconStyle": {
+        "label": "Tray Icon",
+        "description": "The drawing shown in the menu bar or system tray while Handy is idle.",
+        "options": {
+          "hand": "Hand",
+          "ear": "Ear"
+        }
+      },
       "overlay": {
         "style": {
           "title": "Overlay",
