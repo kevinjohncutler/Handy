@@ -207,6 +207,8 @@ transcribe-cpp = { version = "0.6.0", default-features = false, features = [
 [patch.crates-io]
 tao = { git = "https://github.com/cjpais/tao", rev = "c3bee28c1d446d95f08c95c3b6f8d4bde052b876" }
 tao-macros = { git = "https://github.com/cjpais/tao", rev = "c3bee28c1d446d95f08c95c3b6f8d4bde052b876" }
+# Personal build: handy-keys with HotkeyManager::recv_timeout (pending upstream).
+handy-keys = { path = "../../handy-keys" }
 
 [dev-dependencies]
 tempfile = "3"
