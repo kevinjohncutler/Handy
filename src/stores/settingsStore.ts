@@ -341,11 +341,12 @@ export const useSettingsStore = create<SettingsStore>()(
       const updateKey = String(key);
       const originalValue = settings?.[key];
 
-      setUpdating(updateKey, true);
-
       try {
+        // One store update (and so one re-render) for the optimistic value
+        // and the busy flag.
         set((state) => ({
           settings: state.settings ? { ...state.settings, [key]: value } : null,
+          isUpdating: { ...state.isUpdating, [updateKey]: true },
         }));
 
         const updater = settingUpdaters[key];
