@@ -400,8 +400,8 @@ fn initialize_core_logic(app_handle: &AppHandle) {
         settings::get_settings(app_handle).autostart_enabled,
     );
 
-    // Create the recording overlay window (hidden by default)
-    utils::create_recording_overlay(app_handle);
+    // Create the recording overlay window (hidden by default) if it is enabled
+    utils::ensure_recording_overlay(app_handle);
 }
 
 #[tauri::command]
