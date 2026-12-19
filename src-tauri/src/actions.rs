@@ -747,7 +747,22 @@ impl ShortcutAction for TranscribeAction {
             );
 
             let stop_recording_time = Instant::now();
-            if let Some(samples) = rm.stop_recording(&binding_id, cancel_generation) {
+            // stop_recording and transcribe_recording block (joining the
+            // recorder, running the model), so they run on the blocking pool
+            // instead of tying up an async runtime worker.
+            let stopped = {
+                let rm = Arc::clone(&rm);
+                let binding_id = binding_id.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    rm.stop_recording(&binding_id, cancel_generation)
+                })
+                .await
+                .unwrap_or_else(|e| {
+                    error!("Stop recording task failed: {}", e);
+                    None
+                })
+            };
+            if let Some(samples) = stopped {
                 // Read now: by the time transcribing ends, another take may
                 // have replaced it.
                 let input_silent = rm.last_input_silent();
@@ -787,7 +802,16 @@ impl ShortcutAction for TranscribeAction {
                     // otherwise a batch run of the samples. A cancel is surfaced
                     // as an error, so it never starts a batch run.
                     let transcription_time = Instant::now();
-                    let transcription_result = tm.transcribe_recording(samples);
+                    let transcription_result = {
+                        let tm = Arc::clone(&tm);
+                        tauri::async_runtime::spawn_blocking(move || {
+                            tm.transcribe_recording(samples)
+                        })
+                        .await
+                        .unwrap_or_else(|e| {
+                            Err(anyhow::anyhow!("Transcription task failed: {}", e))
+                        })
+                    };
 
                     // Await WAV save and verify
                     let wav_saved = match wav_handle.await {
@@ -857,18 +881,26 @@ impl ShortcutAction for TranscribeAction {
                                 return;
                             }
 
-                            // Save to history if WAV was saved
+                            // Save to history if WAV was saved. This is database
+                            // work (insert, retention cleanup, old WAV deletion)
+                            // that nothing below depends on, so it runs alongside
+                            // the paste instead of delaying it.
                             if wav_saved {
-                                if let Err(err) = hm.save_entry(
-                                    file_name,
-                                    transcription,
-                                    post_process,
-                                    processed.post_processed_text.clone(),
-                                    processed.post_process_prompt.clone(),
-                                    language,
-                                ) {
-                                    error!("Failed to save history entry: {}", err);
-                                }
+                                let hm = Arc::clone(&hm);
+                                let post_processed_text = processed.post_processed_text.clone();
+                                let post_process_prompt = processed.post_process_prompt.clone();
+                                tauri::async_runtime::spawn_blocking(move || {
+                                    if let Err(err) = hm.save_entry(
+                                        file_name,
+                                        transcription,
+                                        post_process,
+                                        post_processed_text,
+                                        post_process_prompt,
+                                        language,
+                                    ) {
+                                        error!("Failed to save history entry: {}", err);
+                                    }
+                                });
                             }
 
                             // The user's hook only changes what gets pasted;
