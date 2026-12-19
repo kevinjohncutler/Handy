@@ -477,10 +477,14 @@ mod imp {
         let mut wanted: Vec<(String, ShortcutBinding, bool)> = Vec::new();
         if eligible {
             for (id, binding) in &settings.bindings {
-                if id == "cancel" && !state.cancel_requested.load(Ordering::SeqCst) {
-                    continue;
-                }
-                if id == "transcribe_with_post_process" && !settings.post_process_enabled {
+                // Cancel is shadowed while recording; the rest follow the
+                // same rule as their regular registration.
+                let wanted_now = if id == "cancel" {
+                    state.cancel_requested.load(Ordering::SeqCst)
+                } else {
+                    settings.registers_binding_globally(id)
+                };
+                if !wanted_now {
                     continue;
                 }
 
