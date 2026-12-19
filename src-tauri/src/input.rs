@@ -1,3 +1,4 @@
+use crate::settings::PasteMethod;
 use enigo::{Enigo, Key, Keyboard, Mouse, Settings};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
@@ -166,105 +167,108 @@ pub fn get_cursor_position(app_handle: &AppHandle) -> Option<(i32, i32)> {
     enigo.location().ok()
 }
 
-/// Sends a Ctrl+V or Cmd+V paste command using platform-specific virtual key codes.
-/// This ensures the paste works regardless of keyboard layout (e.g., Russian, AZERTY, DVORAK).
-/// Note: On Wayland, this may not work - callers should check for Wayland and use alternative methods.
+/// The modifiers of a paste chord, in press order.
+fn paste_chord_modifiers(method: PasteMethod) -> Result<&'static [Key], String> {
+    #[cfg(target_os = "macos")]
+    const PRIMARY: Key = Key::Meta;
+    #[cfg(not(target_os = "macos"))]
+    const PRIMARY: Key = Key::Control;
+
+    match method {
+        PasteMethod::CtrlV => Ok(&[PRIMARY]),
+        PasteMethod::CtrlShiftV => Ok(&[PRIMARY, Key::Shift]),
+        PasteMethod::ShiftInsert => Ok(&[Key::Shift]),
+        other => Err(format!("{:?} is not a paste key chord", other)),
+    }
+}
+
+/// The key a paste chord clicks. Platform-specific virtual key codes make the
+/// paste work regardless of keyboard layout (e.g., Russian, AZERTY, DVORAK).
+/// On macOS this reads the keyboard layout, which must happen on the main thread.
+fn paste_chord_key(method: PasteMethod) -> Key {
+    if method == PasteMethod::ShiftInsert {
+        #[cfg(target_os = "windows")]
+        return Key::Other(0x2D); // VK_INSERT
+                                 // On Linux `Key::Other` is a keysym, and 0x76 is XK_v: that pressed Shift+V
+                                 // and typed "V" instead of pasting. `Key::Insert` maps to XK_Insert.
+        #[cfg(target_os = "linux")]
+        return Key::Insert;
+        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+        return Key::Other(0x76); // Shift+Insert isn't offered here
+    }
+    #[cfg(target_os = "macos")]
+    return macos::command_v_key();
+    #[cfg(target_os = "windows")]
+    return Key::Other(0x56); // VK_V
+    #[cfg(target_os = "linux")]
+    return Key::Unicode('v');
+}
+
+/// Presses the paste chord's modifiers and clicks its key, leaving the
+/// modifiers held. Always follow with [`release_paste_chord`], even when this
+/// fails part way, so no modifier is left stuck down.
+pub fn press_paste_chord(enigo: &mut Enigo, method: PasteMethod) -> Result<(), String> {
+    for modifier in paste_chord_modifiers(method)? {
+        enigo
+            .key(*modifier, enigo::Direction::Press)
+            .map_err(|e| format!("Failed to press {:?}: {}", modifier, e))?;
+    }
+    let key = paste_chord_key(method);
+    enigo
+        .key(key, enigo::Direction::Click)
+        .map_err(|e| format!("Failed to click {:?}: {}", key, e))
+}
+
+/// Releases the paste chord's modifiers in reverse order. Every modifier is
+/// released even if an earlier release fails.
+pub fn release_paste_chord(enigo: &mut Enigo, method: PasteMethod) -> Result<(), String> {
+    let mut first_error = None;
+    for modifier in paste_chord_modifiers(method)?.iter().rev() {
+        if let Err(e) = enigo.key(*modifier, enigo::Direction::Release) {
+            first_error.get_or_insert(format!("Failed to release {:?}: {}", modifier, e));
+        }
+    }
+    first_error.map_or(Ok(()), Err)
+}
+
+/// Sends a paste chord, holding its modifiers for `hold_ms` after the key click.
 ///
-/// `hold_ms` is how long the modifier stays held after the V click before being
-/// released. Most applications read the modifier from the V event's flags and
-/// need no hold at all, but applications that poll global keyboard state when
-/// handling the key need the modifier to still be down — the hold insures
+/// Most applications read the modifier from the key event's flags and need no
+/// hold at all, but applications that poll global keyboard state when
+/// handling the key need the modifier to still be down; the hold insures
 /// against those. Callers that can detect a failed chord (e.g. the
 /// receipt-sequenced paste path) may use a much shorter hold.
-pub fn send_paste_ctrl_v(enigo: &mut Enigo, hold_ms: u64) -> Result<(), String> {
-    // Platform-specific key definitions
-    #[cfg(target_os = "macos")]
-    let (modifier_key, v_key_code) = (Key::Meta, macos::command_v_key());
-    #[cfg(target_os = "windows")]
-    let (modifier_key, v_key_code) = (Key::Control, Key::Other(0x56)); // VK_V
-    #[cfg(target_os = "linux")]
-    let (modifier_key, v_key_code) = (Key::Control, Key::Unicode('v'));
-
-    // Press modifier + V
-    enigo
-        .key(modifier_key, enigo::Direction::Press)
-        .map_err(|e| format!("Failed to press modifier key: {}", e))?;
-    enigo
-        .key(v_key_code, enigo::Direction::Click)
-        .map_err(|e| format!("Failed to click V key: {}", e))?;
-
-    std::thread::sleep(std::time::Duration::from_millis(hold_ms));
-
-    enigo
-        .key(modifier_key, enigo::Direction::Release)
-        .map_err(|e| format!("Failed to release modifier key: {}", e))?;
-
-    Ok(())
+///
+/// This sleeps while holding the modifiers, so callers on the main thread
+/// should instead call [`press_paste_chord`] and [`release_paste_chord`]
+/// separately and wait in between off the main thread.
+fn send_paste_chord(enigo: &mut Enigo, method: PasteMethod, hold_ms: u64) -> Result<(), String> {
+    let pressed = press_paste_chord(enigo, method);
+    if pressed.is_ok() {
+        std::thread::sleep(std::time::Duration::from_millis(hold_ms));
+    }
+    let released = release_paste_chord(enigo, method);
+    pressed.and(released)
 }
 
-/// Sends a Ctrl+Shift+V paste command.
-/// This is commonly used in terminal applications on Linux to paste without formatting.
+/// Sends Ctrl+V (Cmd+V on macOS). See [`send_paste_chord`] for `hold_ms`.
+/// Note: On Wayland, this may not work - callers should check for Wayland and use alternative methods.
+pub fn send_paste_ctrl_v(enigo: &mut Enigo, hold_ms: u64) -> Result<(), String> {
+    send_paste_chord(enigo, PasteMethod::CtrlV, hold_ms)
+}
+
+/// Sends Ctrl+Shift+V (Cmd+Shift+V on macOS), commonly used in Linux terminals
+/// to paste without formatting.
 /// Note: On Wayland, this may not work - callers should check for Wayland and use alternative methods.
 pub fn send_paste_ctrl_shift_v(enigo: &mut Enigo, hold_ms: u64) -> Result<(), String> {
-    // Platform-specific key definitions
-    #[cfg(target_os = "macos")]
-    let (modifier_key, v_key_code) = (Key::Meta, macos::command_v_key());
-    #[cfg(target_os = "windows")]
-    let (modifier_key, v_key_code) = (Key::Control, Key::Other(0x56)); // VK_V
-    #[cfg(target_os = "linux")]
-    let (modifier_key, v_key_code) = (Key::Control, Key::Unicode('v'));
-
-    // Press Ctrl/Cmd + Shift + V
-    enigo
-        .key(modifier_key, enigo::Direction::Press)
-        .map_err(|e| format!("Failed to press modifier key: {}", e))?;
-    enigo
-        .key(Key::Shift, enigo::Direction::Press)
-        .map_err(|e| format!("Failed to press Shift key: {}", e))?;
-    enigo
-        .key(v_key_code, enigo::Direction::Click)
-        .map_err(|e| format!("Failed to click V key: {}", e))?;
-
-    std::thread::sleep(std::time::Duration::from_millis(hold_ms));
-
-    enigo
-        .key(Key::Shift, enigo::Direction::Release)
-        .map_err(|e| format!("Failed to release Shift key: {}", e))?;
-    enigo
-        .key(modifier_key, enigo::Direction::Release)
-        .map_err(|e| format!("Failed to release modifier key: {}", e))?;
-
-    Ok(())
+    send_paste_chord(enigo, PasteMethod::CtrlShiftV, hold_ms)
 }
 
-/// Sends a Shift+Insert paste command (Windows and Linux only).
-/// This is more universal for terminal applications and legacy software.
+/// Sends Shift+Insert (Windows and Linux only), which works in more terminals
+/// and legacy software.
 /// Note: On Wayland, this may not work - callers should check for Wayland and use alternative methods.
 pub fn send_paste_shift_insert(enigo: &mut Enigo, hold_ms: u64) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    let insert_key_code = Key::Other(0x2D); // VK_INSERT
-                                            // On Linux `Key::Other` is a keysym, and 0x76 is XK_v: that pressed Shift+V
-                                            // and typed "V" instead of pasting. `Key::Insert` maps to XK_Insert.
-    #[cfg(target_os = "linux")]
-    let insert_key_code = Key::Insert;
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-    let insert_key_code = Key::Other(0x76); // Shift+Insert isn't offered here
-
-    // Press Shift + Insert
-    enigo
-        .key(Key::Shift, enigo::Direction::Press)
-        .map_err(|e| format!("Failed to press Shift key: {}", e))?;
-    enigo
-        .key(insert_key_code, enigo::Direction::Click)
-        .map_err(|e| format!("Failed to click Insert key: {}", e))?;
-
-    std::thread::sleep(std::time::Duration::from_millis(hold_ms));
-
-    enigo
-        .key(Key::Shift, enigo::Direction::Release)
-        .map_err(|e| format!("Failed to release Shift key: {}", e))?;
-
-    Ok(())
+    send_paste_chord(enigo, PasteMethod::ShiftInsert, hold_ms)
 }
 
 /// Pastes text directly using the enigo text method.
@@ -275,4 +279,32 @@ pub fn paste_text_direct(enigo: &mut Enigo, text: &str) -> Result<(), String> {
         .map_err(|e| format!("Failed to send text directly: {}", e))?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod paste_chord_tests {
+    use super::*;
+
+    #[test]
+    fn chords_hold_the_expected_modifiers() {
+        let v = paste_chord_modifiers(PasteMethod::CtrlV).unwrap();
+        assert_eq!(v.len(), 1);
+        let shift_v = paste_chord_modifiers(PasteMethod::CtrlShiftV).unwrap();
+        assert_eq!(shift_v, &[v[0], Key::Shift]);
+        assert_eq!(
+            paste_chord_modifiers(PasteMethod::ShiftInsert).unwrap(),
+            &[Key::Shift]
+        );
+    }
+
+    #[test]
+    fn non_chord_methods_are_rejected() {
+        for m in [
+            PasteMethod::Direct,
+            PasteMethod::None,
+            PasteMethod::ExternalScript,
+        ] {
+            assert!(paste_chord_modifiers(m).is_err());
+        }
+    }
 }

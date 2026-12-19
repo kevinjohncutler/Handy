@@ -19,6 +19,9 @@ use crate::utils::{is_gnome_wayland, is_kde_wayland, is_wayland};
 /// the user's clipboard. Only taken by `paste`, which never runs on the main thread.
 static PASTE_LOCK: Mutex<()> = Mutex::new(());
 
+/// How long the legacy paste path holds the paste chord's modifiers.
+const LEGACY_CHORD_HOLD_MS: u64 = 100;
+
 /// Runs `f` with the shared Enigo on the main thread (macOS TIS APIs require it)
 /// and waits for the result. Runs inline if already on the main thread, so no deadlock.
 fn with_enigo<T: Send + 'static>(
@@ -130,14 +133,21 @@ fn paste_via_clipboard(
         // Fall back to enigo if no native tool handled it
         if !key_combo_sent {
             let paste_method = *paste_method;
-            with_enigo(app_handle, move |enigo| match paste_method {
-                // The legacy path cannot detect a mistimed chord, so it keeps the
-                // conservative 100ms modifier hold.
-                PasteMethod::CtrlV => input::send_paste_ctrl_v(enigo, 100),
-                PasteMethod::CtrlShiftV => input::send_paste_ctrl_shift_v(enigo, 100),
-                PasteMethod::ShiftInsert => input::send_paste_shift_insert(enigo, 100),
-                _ => Err("Invalid paste method for clipboard paste".into()),
-            })?;
+            // The legacy path cannot detect a mistimed chord, so it keeps the
+            // conservative 100ms modifier hold. The hold happens here, on the
+            // paste thread, so the main thread is only borrowed for the key
+            // events themselves and the UI never stalls for the hold.
+            let pressed = with_enigo(app_handle, move |enigo| {
+                input::press_paste_chord(enigo, paste_method)
+            });
+            if pressed.is_ok() {
+                std::thread::sleep(Duration::from_millis(LEGACY_CHORD_HOLD_MS));
+            }
+            // Release even when the press failed part way, so no modifier stays down.
+            let released = with_enigo(app_handle, move |enigo| {
+                input::release_paste_chord(enigo, paste_method)
+            });
+            pressed.and(released)?;
         }
 
         Ok(())
