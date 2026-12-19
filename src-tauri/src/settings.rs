@@ -5,7 +5,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
 use std::collections::HashMap;
 use std::fmt;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_store::StoreExt;
 
 pub const APPLE_INTELLIGENCE_PROVIDER_ID: &str = "apple_intelligence";
@@ -1156,7 +1156,45 @@ pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
     settings
 }
 
+/// In-memory copy of the settings, managed as app state. Reads are served
+/// from it instead of re-parsing and re-migrating the store every time. Only
+/// this module writes the "settings" key, and every write goes through
+/// `write_settings`, which refreshes the copy, so it never goes stale.
+/// Without it (e.g. in tests that don't manage it) reads go to the store.
+#[derive(Default)]
+pub struct SettingsCache(std::sync::RwLock<Option<AppSettings>>);
+
+/// Serializes read-modify-write updates; see `update_settings`.
+static SETTINGS_UPDATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn get_settings(app: &AppHandle) -> AppSettings {
+    let Some(cache) = app.try_state::<SettingsCache>() else {
+        return load_settings(app);
+    };
+    if let Some(settings) = cache.0.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        return settings.clone();
+    }
+    let settings = load_settings(app);
+    *cache.0.write().unwrap_or_else(|e| e.into_inner()) = Some(settings.clone());
+    settings
+}
+
+/// Applies `change` to the current settings and saves them, holding a lock
+/// so two updates at the same moment cannot overwrite each other (a plain
+/// `get_settings` + `write_settings` pair can silently lose the other
+/// update). `change` must not call `update_settings` itself.
+pub fn update_settings<T>(app: &AppHandle, change: impl FnOnce(&mut AppSettings) -> T) -> T {
+    let _guard = SETTINGS_UPDATE_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let mut settings = get_settings(app);
+    let result = change(&mut settings);
+    write_settings(app, settings);
+    result
+}
+
+/// Reads settings from the store, salvaging, migrating and persisting as needed.
+fn load_settings(app: &AppHandle) -> AppSettings {
     let store = app
         .store(crate::portable::store_path(SETTINGS_STORE_PATH))
         .expect("Failed to initialize store");
@@ -1521,6 +1559,9 @@ pub fn write_settings(app: &AppHandle, settings: AppSettings) {
         .expect("Failed to initialize store");
 
     store.set("settings", serde_json::to_value(&settings).unwrap());
+    if let Some(cache) = app.try_state::<SettingsCache>() {
+        *cache.0.write().unwrap_or_else(|e| e.into_inner()) = Some(settings);
+    }
 }
 
 pub fn get_bindings(app: &AppHandle) -> HashMap<String, ShortcutBinding> {
