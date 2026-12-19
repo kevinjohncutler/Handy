@@ -1547,13 +1547,18 @@ fn self_update_possible() -> bool {
 /// `HANDY_DISABLE_UPDATER` is set — e.g. by the Nix package, since self-update
 /// can't work against an immutable /nix/store install — or when this build
 /// cannot install its own update (see `linux_self_update_possible`).
+/// Personal build: never self-update; the upstream updater would replace this
+/// build with the stock app.
+const PERSONAL_BUILD_NEVER_SELF_UPDATES: bool = true;
+
 pub fn update_checks_forced_disabled() -> bool {
     use std::sync::OnceLock;
     static IS_UPDATER_DISABLED: OnceLock<bool> = OnceLock::new();
-    *IS_UPDATER_DISABLED
-        // Personal build: never self-update; the upstream updater would replace
-        // this build with the stock app.
-        .get_or_init(|| true)
+    *IS_UPDATER_DISABLED.get_or_init(|| {
+        PERSONAL_BUILD_NEVER_SELF_UPDATES
+            || utils::env_flag_enabled("HANDY_DISABLE_UPDATER")
+            || !self_update_possible()
+    })
 }
 
 /// Effective updater state: the user's stored preference, overridden to `false`

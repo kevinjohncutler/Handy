@@ -213,7 +213,7 @@ impl HandyKeysState {
                 }
             };
 
-            let id = match manager.register(hotkey.clone()) {
+            let id = match manager.register(hotkey) {
                 Ok(id) => id,
                 Err(e) => {
                     errors.push(format!(
