@@ -952,6 +952,7 @@ pub fn run(cli_args: CliArgs) {
         ))
         .manage(cli_args.clone())
         .manage(notices::NoticeStore::default())
+        .manage(settings::SettingsCache::default())
         .setup(move |app| {
             #[cfg(target_os = "windows")]
             log::info!(

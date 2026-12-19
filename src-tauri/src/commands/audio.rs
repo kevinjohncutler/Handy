@@ -1,7 +1,7 @@
 use crate::audio_feedback;
 use crate::audio_toolkit::audio::list_output_devices;
 use crate::managers::audio::{AudioRecordingManager, MicrophoneMode};
-use crate::settings::{get_settings, write_settings};
+use crate::settings::{get_settings, update_settings, write_settings};
 use log::warn;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -171,9 +171,9 @@ pub fn open_microphone_privacy_settings() -> Result<(), String> {
 #[specta::specta]
 pub async fn update_microphone_mode(app: AppHandle, always_on: bool) -> Result<(), String> {
     // Update settings (fast, stays inline)
-    let mut settings = get_settings(&app);
-    settings.always_on_microphone = always_on;
-    write_settings(&app, settings);
+    update_settings(&app, |settings| {
+        settings.always_on_microphone = always_on;
+    });
 
     // Update the audio manager mode. update_mode can stop/start the cpal stream
     // (blocking CoreAudio) and takes the manager std mutexes — run it on a
@@ -385,9 +385,9 @@ pub async fn set_selected_channel(app: AppHandle, channel: Option<u16>) -> Resul
         .map_err(|e| format!("audio task join failed: {e}"))?
         .map_err(|e| format!("Failed to update channel selection: {e}"))?;
 
-    let mut settings = get_settings(&app);
-    settings.selected_channel = channel;
-    write_settings(&app, settings);
+    update_settings(&app, |settings| {
+        settings.selected_channel = channel;
+    });
     Ok(())
 }
 
@@ -402,8 +402,8 @@ pub async fn change_airpods_mode_setting(app: AppHandle, enabled: bool) -> Resul
         .map_err(|e| format!("audio task join failed: {e}"))?
         .map_err(|e| format!("Failed to update AirPods mode: {e}"))?;
 
-    let mut settings = get_settings(&app);
-    settings.airpods_mode = enabled;
-    write_settings(&app, settings);
+    update_settings(&app, |settings| {
+        settings.airpods_mode = enabled;
+    });
     Ok(())
 }
